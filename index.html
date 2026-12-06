@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kampala Flood Outlook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, exact early-warning bulletin
+   IDEA: a monthly flood outlook plate issued for Kampala, like a met-office bulletin
+   PICTURE: hex-binned parish risk map with drainage channels and Lake Victoria
+   COLOUR+TYPE: deep sea ground, sky for water, signal pink for danger; Hanken Grotesk
+   LAYOUT: header with key figures, map + parish panel, timeline chart, pipeline strip */
+:root{color-scheme:dark;--bg:#0a2540;--bg2:#0f3157;--ink:#fff;--mut:#a9c3dc;--sky:#8fd3ff;--pink:#ff5c8a;--amber:#f2c14e;--line:rgba(143,211,255,.2)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-weight:300;line-height:1.05;text-wrap:balance;margin:0}
+.mut{color:var(--mut)}
+button,input{font:inherit}
+:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.fig{position:relative;min-height:240px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<header class="band"><style>
+.hd{display:flex;flex-wrap:wrap;gap:18px 40px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(30px,4.6vw,50px)}
+.sub{margin:8px 0 0;color:var(--mut);max-width:60ch}
+.tag{display:inline-block;font-size:13px;color:var(--bg);background:var(--sky);border-radius:99px;padding:2px 10px;margin-bottom:12px;font-weight:600}
+.kpis{display:flex;flex-wrap:wrap;gap:10px 28px}
+.kpi b{display:block;font-size:clamp(22px,3vw,32px);font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--mut)}
+</style>
+<div class="wrap hd"><div><span class="tag">Demo · simulated data, not a real forecast</span><h1>Kampala flood outlook</h1><p class="sub">Spatio-temporal Flood Prediction System: monthly probability of flooding by parish, refreshed automatically from satellite, terrain and flood-record data.</p></div>
+<div class="kpis" aria-live="polite"><div class="kpi"><b id="kMonth">—</b><span>Forecast month</span></div><div class="kpi"><b id="kRain">—</b><span>Forecast rainfall</span></div><div class="kpi"><b id="kHigh">—</b><span>Parishes at warning or above</span></div><div class="kpi"><b id="kMean">—</b><span>City mean probability</span></div></div></div></header>
+
+<main class="band" style="padding-top:0"><style>
+.main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.mapbox{background:var(--bg2);border-radius:14px;padding:14px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;background:rgba(0,0,0,.22);border-radius:10px;padding:4px;margin-bottom:10px}
+.seg button{background:none;border:0;color:var(--mut);padding:8px 12px;border-radius:7px;cursor:pointer;min-height:40px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--sky);color:var(--bg);font-weight:600}
+#map{width:100%;height:auto;display:block;max-height:72vh}
+#map .h{stroke:var(--bg2);stroke-width:1;cursor:pointer;transition:fill .35s}
+#map .h.sel{stroke:#fff;stroke-width:2}
+#map .lbl{font-size:14px;fill:#fff;paint-order:stroke;stroke:#0a2540;stroke-width:4px;pointer-events:none;font-weight:600}
+#map .wl{font-size:13px;fill:var(--sky);font-style:italic;pointer-events:none}
+.time{display:flex;gap:12px;align-items:center;margin-top:10px}
+.time input{flex:1;accent-color:var(--pink);min-height:44px}
+.play{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--pink);color:#fff;cursor:pointer;font-size:15px}
+.legend{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mut);flex-wrap:wrap}
+.ramp{height:10px;width:170px;border-radius:5px}
+.panel{display:flex;flex-direction:column;gap:18px}
+.card{background:var(--bg2);border-radius:14px;padding:18px}
+.card h2{font-size:28px}
+.big{font-size:clamp(42px,6vw,56px);font-weight:300;line-height:1;font-variant-numeric:tabular-nums;margin-top:10px}
+.lvl{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:700;color:#0a2540;vertical-align:middle;margin-left:8px}
+dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;margin:14px 0 0;font-size:15px}
+dt{color:var(--mut)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.drv{margin-top:14px;font-size:14px}.drv div{margin-top:8px}
+.bar{height:6px;border-radius:3px;background:rgba(255,255,255,.1);margin-top:4px}.bar i{display:block;height:100%;border-radius:3px;background:var(--sky);transition:width .35s}
+.rank{list-style:none;margin:8px 0 0;padding:0}
+.rank button{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;background:none;border:0;border-top:1px solid var(--line);color:var(--ink);text-align:left;padding:9px 2px;cursor:pointer;min-height:44px;font-size:15px}
+.rank button:hover{background:rgba(143,211,255,.06)}
+.rank .p{font-variant-numeric:tabular-nums;font-weight:600}
+</style>
+<div class="wrap main">
+<section class="mapbox" aria-label="Flood risk map">
+<div class="seg" role="group" aria-label="Map layer" id="layers"></div>
+<svg id="map" viewBox="0 0 750 800" role="img" aria-label="Hexagon map of Kampala coloured by the selected layer"></svg>
+<div class="legend"><span id="lgA">0%</span><span class="ramp" id="ramp"></span><span id="lgB">100%</span><span id="lgT">Probability of a flood event this month</span></div>
+<div class="time"><button class="play" id="play" aria-label="Play months">▶</button><input type="range" id="month" min="0" max="11" value="3" aria-label="Forecast month"><b id="mLbl" style="white-space:nowrap;min-width:5.5em;text-align:right"></b></div>
+</section>
+<aside class="panel">
+<div class="card" aria-live="polite"><span class="mut" style="font-size:13px">Selected parish · tap the map</span><h2 id="pName">—</h2>
+<div class="big"><span id="pP">—</span><span class="lvl" id="pLvl"></span></div>
+<dl><dt>95% credible interval</dt><dd id="pCI"></dd><dt>Forecast rainfall</dt><dd id="pR"></dd><dt>Topographic wetness</dt><dd id="pT"></dd><dt>Impervious surface</dt><dd id="pI"></dd></dl>
+<div class="drv"><span class="mut">What drives the risk</span><div>Low, wet ground<div class="bar"><i id="dT"></i></div></div><div>Built-up surface<div class="bar"><i id="dI"></i></div></div><div>Rainfall above normal<div class="bar"><i id="dR"></i></div></div></div></div>
+<div class="card"><h2 style="font-size:22px">Highest-risk parishes</h2><ol class="rank" id="rank"></ol></div>
+</aside></div></main>
+
+<section class="band" style="padding-top:0"><style>
+.tl{background:var(--bg2);border-radius:14px;padding:18px}
+.tl h2{font-size:24px}.tl p{margin:4px 0 8px;font-size:14px}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mut)}.key i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+</style>
+<div class="wrap tl"><h2>The year ahead: rainfall drives two flood seasons</h2><p class="mut">Monthly forecast rainfall (bars) against predicted flood probability, 2027.</p>
+<div class="key"><span><i style="background:rgba(143,211,255,.45)"></i>Rainfall (mm)</span><span><i style="background:var(--pink)"></i>City mean probability</span><span><i style="background:#fff"></i><span id="kSel">Selected parish</span></span></div>
+<div class="fig"><svg id="chart"></svg></div></div></section>
+
+<section class="band" style="padding-top:0"><style>
+.pipe{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:14px;counter-reset:s}
+@media(max-width:900px){.pipe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.pipe{grid-template-columns:minmax(0,1fr)}}
+.step{background:var(--bg2);border-radius:12px;padding:14px;border-top:3px solid var(--sky)}
+.step b{display:block;font-weight:600}.step span{font-size:14px;color:var(--mut)}.step em{display:block;font-style:normal;font-size:13px;color:var(--sky);margin-bottom:4px}
+.step:last-child{border-top-color:var(--pink)}
+</style>
+<div class="wrap"><h2 style="font-size:clamp(24px,3vw,32px)">How the system runs itself each month</h2><p class="mut" style="margin:6px 0 0">A scheduler starts the pipeline on the 1st of every month. Nothing below needs a person to press a button.</p>
+<div class="pipe">
+<div class="step"><em>Python + Earth Engine</em><b>Collect</b><span>CHIRPS rainfall, Sentinel-1 flood extents, Sentinel-2 land cover, SRTM terrain, soil moisture.</span></div>
+<div class="step"><em>Python</em><b>Process</b><span>Clip to Kampala, aggregate to parishes and months, compute TWI, imperviousness and rainfall anomalies.</span></div>
+<div class="step"><em>PostgreSQL + PostGIS</em><b>Store</b><span>Factors, flood records, predictions and accuracy logs in one spatial database.</span></div>
+<div class="step"><em>R-INLA</em><b>Model</b><span>Bayesian spatio-temporal model (BYM2 + monthly effect) gives a probability and credible interval per parish.</span></div>
+<div class="step"><em>R + Python</em><b>Validate</b><span>Compare last month's forecast with observed floods; refit when accuracy drops.</span></div>
+<div class="step"><em>Node.js + Leaflet</em><b>Publish</b><span>API serves the new month to this map and dashboard and flags parishes above the warning threshold.</span></div>
+</div>
+<p class="mut" style="font-size:13px;margin-top:22px">Demonstration only. Parish shapes are simplified to hexagons, and every value on this page is simulated to show how the finished system would behave.</p></div></section>
+
+<script>{
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const RAIN=[62,68,128,175,138,72,58,88,108,135,148,96];
+const MEFF=[.05,-.1,.1,.15,0,-.05,-.1,0,.05,.1,.12,-.05];
+const AREAS=[['Bwaise',32.556,.354,1],['Kalerwe',32.567,.351],['Kawempe',32.556,.376,1],['Kyebando',32.579,.361],['Mulago',32.575,.340],['Wandegeya',32.572,.330],['Kasubi',32.552,.330],['Kisenyi',32.569,.311],['Central',32.582,.320,1],['Kololo',32.595,.330],['Naguru',32.606,.340],['Ntinda',32.615,.354,1],['Kiwatule',32.628,.366],['Bukoto',32.597,.351],['Nakawa',32.617,.331,1],['Kinawataka',32.639,.333],['Bugolobi',32.621,.318],['Mutungo',32.652,.322],['Luzira',32.640,.298,1],['Kitintale',32.631,.309],['Nakivubo',32.596,.311],['Nsambya',32.588,.298],['Kibuli',32.599,.304],['Kabalagala',32.598,.290],['Kansanga',32.607,.279],['Ggaba',32.620,.262,1],['Makindye',32.581,.278,1],['Katwe',32.573,.301],['Mengo',32.564,.303],['Lubaga',32.553,.306,1],['Lungujja',32.540,.320],['Natete',32.535,.299],['Busega',32.531,.312],['Kanyanya',32.580,.380],['Komamboga',32.586,.392],['Kyanja',32.601,.376],['Najjanankumbi',32.563,.282],['Kibuye',32.571,.290]];
+const BND=[[32.530,.300],[32.526,.325],[32.540,.352],[32.552,.378],[32.575,.396],[32.600,.394],[32.622,.382],[32.640,.366],[32.655,.345],[32.664,.322],[32.660,.300],[32.648,.287],[32.632,.270],[32.622,.252],[32.600,.250],[32.578,.262],[32.556,.276],[32.540,.288]];
+const LAKE=[[32.622,.236],[32.627,.262],[32.640,.278],[32.650,.284],[32.662,.292],[32.680,.300],[32.680,.236]];
+const CH=[[[32.578,.322],[32.590,.312],[32.605,.310],[32.620,.305],[32.633,.298],[32.644,.287]],[[32.578,.357],[32.562,.354],[32.548,.346],[32.538,.331],[32.530,.312]],[[32.641,.348],[32.638,.331],[32.643,.311],[32.652,.299]]];
+const X=l=>(l-32.52)*5000,Y=l=>(.40-l)*5000;
+const inPoly=(x,y,P)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const[xi,yi]=P[i],[xj,yj]=P[j];if((yi>y)!=(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c};
+const dSeg=(px,py,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1];let t=((px-a[0])*dx+(py-a[1])*dy)/(dx*dx+dy*dy);t=Math.max(0,Math.min(1,t));return Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy)};
+const dLine=(px,py,L)=>{let m=1;for(let i=1;i<L.length;i++)m=Math.min(m,dSeg(px,py,L[i-1],L[i]));return m};
+const sig=e=>1/(1+Math.exp(-e));
+const r=13,W3=Math.sqrt(3)*r,cells=[];
+for(let j=0;j<44;j++)for(let i=0;i<24;i++){const x=W3*i+(j%2?W3/2:0)+r,y=1.5*r*j+r,lon=32.52+x/5000,lat=.40-y/5000;
+ if(!inPoly(lon,lat,BND)||inPoly(lon,lat,LAKE))continue;
+ const dc=Math.min(...CH.map(L=>dLine(lon,lat,L))),dl=dLine(lon,lat,LAKE.slice(0,6));
+ const twi=Math.max(Math.exp(-dc/.0055),.7*Math.exp(-dl/.008));
+ const imp=Math.exp(-Math.hypot(lon-32.582,lat-.318)/.035);
+ const u=.5*Math.sin(x/37+1.3)*Math.cos(y/53-.4)+.35*Math.sin((x+y)/71+2.1)+.2*Math.cos(x/19-y/29);
+ const v=Math.sin(x/90+.5)*Math.cos(y/120+1);
+ let best=0,bd=9;AREAS.forEach((a,k)=>{const d=Math.hypot(a[1]-lon,a[2]-lat);if(d<bd){bd=d;best=k}});
+ cells.push({x,y,twi,imp,u,v,a:best})}
+const P=MON.map((_,m)=>cells.map(c=>{const rn=RAIN[m]*(.92+.08*c.v),ct=3*c.twi,ci=1.1*c.imp,cr=.015*(rn-100)*(.5+c.twi+.5*c.imp),p=sig(-3.6+ct+ci+cr+.6*c.u+MEFF[m]),w=Math.min(.5,.06+1.1*p*(1-p)+.08*(1-c.imp));return{p,w,rn,ct,ci,cr}}));
+const AP=MON.map((_,m)=>AREAS.map((a,k)=>{const ix=cells.map((c,i)=>c.a===k?i:-1).filter(i=>i>=0);if(!ix.length)return null;const avg=f=>ix.reduce((s,i)=>s+f(i),0)/ix.length;return{p:avg(i=>P[m][i].p),w:avg(i=>P[m][i].w),rn:avg(i=>P[m][i].rn),twi:avg(i=>cells[i].twi),imp:avg(i=>cells[i].imp),ct:avg(i=>P[m][i].ct),ci:avg(i=>P[m][i].ci),cr:avg(i=>P[m][i].cr)}}));
+const lerp=(S,t)=>{t=Math.max(0,Math.min(1,t))*(S.length-1);const i=Math.min(S.length-2,Math.floor(t)),f=t-i,h=s=>[1,3,5].map(k=>parseInt(s.substr(k,2),16));const a=h(S[i]),b=h(S[i+1]);return`rgb(${a.map((v,k)=>Math.round(v+(b[k]-v)*f)).join(',')})`};
+const RISK=['#17426b','#3d8fbf','#f2c14e','#ff8a5c','#ff5c8a'],WET=['#17426b','#2f78a8','#8fd3ff','#e6f6ff'];
+const LAYERS=[['prob','Flood probability',RISK,'0%','100%','Probability of a flood event this month',(m,i)=>P[m][i].p],['unc','Uncertainty',WET,'0','0.5','Width of the 95% credible interval',(m,i)=>P[m][i].w/.5],['rain','Rainfall',WET,'40 mm','200 mm','Forecast monthly rainfall',(m,i)=>(P[m][i].rn-40)/160],['twi','Wetness (TWI)',WET,'dry','wet','Topographic wetness index, from terrain',(m,i)=>cells[i].twi]];
+const LV=p=>p<.2?['Low','#8fd3ff']:p<.45?['Watch','#f2c14e']:p<.7?['Warning','#ff8a5c']:['Severe','#ff5c8a'];
+const pct=p=>Math.round(p*100)+'%';
+let m=3,layer=0,sel=0,timer=null;
+const $=id=>document.getElementById(id),svg=$('map'),NS='http://www.w3.org/2000/svg';
+const hexD=(x,y)=>{let d='';for(let k=0;k<6;k++){const a=Math.PI/180*(60*k-30);d+=(k?'L':'M')+(x+r*Math.cos(a)).toFixed(1)+','+(y+r*Math.sin(a)).toFixed(1)}return d+'Z'};
+const pt=L=>L.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ');
+let html=`<rect width="750" height="800" fill="#0c2b4b"/><polygon points="${pt(LAKE)}" fill="#1c5684"/><text class="wl" x="${X(32.648)}" y="${Y(.262)}">Lake Victoria</text><g id="hx">`;
+cells.forEach((c,i)=>html+=`<path class="h" data-i="${i}" d="${hexD(c.x,c.y)}"/>`);
+html+='</g>'+CH.map(L=>`<polyline points="${pt(L)}" fill="none" stroke="#8fd3ff" stroke-width="2.5" stroke-dasharray="6 4" opacity=".85" pointer-events="none"/>`).join('');
+html+=`<text class="wl" x="${X(32.606)}" y="${Y(.306)}">Nakivubo channel</text><text class="wl" x="${X(32.528)}" y="${Y(.343)}">Lubigi</text>`;
+AREAS.forEach(a=>{if(a[3])html+=`<text class="lbl" x="${X(a[1])}" y="${Y(a[2])}" text-anchor="middle">${a[0]}</text>`});
+svg.innerHTML=html;
+const hx=[...svg.querySelectorAll('.h')];
+svg.addEventListener('click',e=>{const t=e.target.closest('.h');if(t){sel=cells[+t.dataset.i].a;render()}});
+$('layers').innerHTML=LAYERS.map((L,k)=>`<button type="button" data-k="${k}" aria-pressed="${k===0}">${L[1]}</button>`).join('');
+$('layers').addEventListener('click',e=>{const b=e.target.closest('button');if(b){layer=+b.dataset.k;render()}});
+$('month').addEventListener('input',e=>{m=+e.target.value;render()});
+$('play').addEventListener('click',()=>{if(timer){clearInterval(timer);timer=null;$('play').textContent='▶';return}$('play').textContent='❚❚';timer=setInterval(()=>{m=(m+1)%12;$('month').value=m;render()},1100)});
+$('rank').addEventListener('click',e=>{const b=e.target.closest('button');if(b){sel=+b.dataset.a;render()}});
+function render(){
+ const L=LAYERS[layer];
+ [...$('layers').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===layer));
+ hx.forEach((h,i)=>{h.setAttribute('fill',lerp(L[2],L[6](m,i)));h.classList.toggle('sel',cells[i].a===sel)});
+ $('ramp').style.background=`linear-gradient(90deg,${L[2].join(',')})`;$('lgA').textContent=L[3];$('lgB').textContent=L[4];$('lgT').textContent=L[5];
+ $('mLbl').textContent=MON[m]+' 2027';$('kMonth').textContent=MON[m]+' 2027';$('kRain').textContent=RAIN[m]+' mm';
+ const ap=AP[m].map((v,k)=>v&&{...v,k}).filter(Boolean);
+ $('kHigh').textContent=ap.filter(v=>v.p>=.45).length+' of '+ap.length;
+ $('kMean').textContent=pct(P[m].reduce((s,v)=>s+v.p,0)/cells.length);
+ const s=AP[m][sel];
+ $('pName').textContent=AREAS[sel][0];$('pP').textContent=pct(s.p);
+ const lv=LV(s.p);$('pLvl').textContent=lv[0];$('pLvl').style.background=lv[1];
+ $('pCI').textContent=pct(Math.max(0,s.p-s.w/2))+' – '+pct(Math.min(1,s.p+s.w/2));
+ $('pR').textContent=Math.round(s.rn)+' mm';$('pT').textContent=s.twi.toFixed(2);$('pI').textContent=pct(s.imp);
+ const mx=Math.max(s.ct,s.ci,Math.max(0,s.cr),.01);
+ $('dT').style.width=pct(s.ct/mx);$('dI').style.width=pct(s.ci/mx);$('dR').style.width=pct(Math.max(0,s.cr)/mx);
+ $('rank').innerHTML=ap.sort((a,b)=>b.p-a.p).slice(0,6).map(v=>{const l=LV(v.p);return`<li><button type="button" data-a="${v.k}"><span>${AREAS[v.k][0]}<br><small style="color:${l[1]}">${l[0]}</small></span><span class="p">${pct(v.p)}</span></button></li>`}).join('');
+ $('kSel').textContent=AREAS[sel][0];
+ draw()}
+const ch=$('chart');
+function draw(){const W=ch.clientWidth,H=ch.clientHeight;if(!W)return;const pl=W<520?30:44,pr=W<520?34:48,pt2=14,pb=28,iw=W-pl-pr,ih=H-pt2-pb,bw=iw/12;
+ const yR=v=>pt2+ih-v/200*ih,yP=v=>pt2+ih-v*ih,cx=i=>pl+bw*i+bw/2;
+ const mean=MON.map((_,k)=>P[k].reduce((s,v)=>s+v.p,0)/cells.length),sp=MON.map((_,k)=>AP[k][sel].p);
+ let o='';[0,.5,1].forEach(t=>{o+=`<line x1="${pl}" x2="${W-pr}" y1="${yP(t)}" y2="${yP(t)}" stroke="rgba(143,211,255,.15)"/><text x="${W-pr+6}" y="${yP(t)+4}" fill="#a9c3dc" font-size="12">${pct(t)}</text>`});
+ if(W>=520)[0,100,200].forEach(v=>o+=`<text x="${pl-6}" y="${yR(v)+4}" fill="#a9c3dc" font-size="12" text-anchor="end">${v}</text>`);
+ RAIN.forEach((v,i)=>o+=`<rect x="${pl+bw*i+bw*.18}" y="${yR(v)}" width="${bw*.64}" height="${pt2+ih-yR(v)}" rx="3" fill="${i===m?'rgba(143,211,255,.7)':'rgba(143,211,255,.3)'}"/><text x="${cx(i)}" y="${H-8}" fill="${i===m?'#fff':'#a9c3dc'}" font-size="12" text-anchor="middle">${W<520?MON[i][0]:MON[i]}</text>`);
+ const line=(a,c,d)=>`<polyline points="${a.map((v,i)=>cx(i)+','+yP(v)).join(' ')}" fill="none" stroke="${c}" stroke-width="2.5" ${d||''}/>`;
+ o+=line(mean,'#ff5c8a')+line(sp,'#fff','stroke-dasharray="5 4"');
+ o+=`<circle cx="${cx(m)}" cy="${yP(mean[m])}" r="5" fill="#ff5c8a"/><circle cx="${cx(m)}" cy="${yP(sp[m])}" r="5" fill="#fff"/>`;
+ ch.innerHTML=o}
+const ro=new ResizeObserver(draw);ro.observe(ch);
+render();
+}</script>
+</body></html>
